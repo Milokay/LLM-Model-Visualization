@@ -1,0 +1,2415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How LLMs Work - Interactive Transformer Visualization</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0B0D13;
+  --panel: rgba(20, 22, 31, 0.85);
+  --panel-solid: #141620;
+  --accent-cyan: #00F0FF;
+  --accent-purple: #BC13FE;
+  --accent-orange: #FF5E3A;
+  --accent-green: #00FF88;
+  --accent-yellow: #FFD700;
+  --text: #FFFFFF;
+  --text-dim: #8A8F9E;
+  --text-muted: #555A6E;
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border-light: rgba(255, 255, 255, 0.14);
+  --glow-cyan: 0 0 20px rgba(0, 240, 255, 0.3);
+  --glow-purple: 0 0 20px rgba(188, 19, 254, 0.3);
+  --glow-orange: 0 0 20px rgba(255, 94, 58, 0.3);
+  --glow-green: 0 0 20px rgba(0, 255, 136, 0.3);
+  --sidebar-w: 300px;
+  --stage-gap: 20px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  background-image:
+    radial-gradient(circle at 10% 20%, rgba(188, 19, 254, 0.04) 0%, transparent 40%),
+    radial-gradient(circle at 90% 80%, rgba(0, 240, 255, 0.04) 0%, transparent 40%);
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+
+/* ==================== SIDEBAR ==================== */
+.sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--panel);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--glass-border);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+.sidebar-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-section label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.sidebar-section textarea,
+.sidebar-section select,
+.sidebar-section input[type="text"] {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--glass-border-light);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 8px 10px;
+  outline: none;
+  transition: border-color 0.2s;
+  resize: vertical;
+}
+
+.sidebar-section textarea:focus,
+.sidebar-section select:focus {
+  border-color: var(--accent-cyan);
+}
+
+.sidebar-section textarea { min-height: 60px; }
+
+.sidebar-section select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238A8F9E' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+
+.sidebar-section select option { background: #1a1c28; }
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-row input[type="range"] {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  outline: none;
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  cursor: pointer;
+  box-shadow: var(--glow-cyan);
+}
+
+.slider-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--accent-cyan);
+  min-width: 36px;
+  text-align: right;
+}
+
+.btn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent-cyan), #00b8c4);
+  color: #000;
+  box-shadow: var(--glow-cyan);
+}
+.btn-primary:hover { transform: translateY(-1px); filter: brightness(1.1); }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+.btn-secondary {
+  background: rgba(255,255,255,0.06);
+  color: var(--text-dim);
+  border: 1px solid var(--glass-border-light);
+}
+.btn-secondary:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+.btn-secondary.active {
+  background: rgba(188, 19, 254, 0.15);
+  border-color: var(--accent-purple);
+  color: var(--accent-purple);
+}
+
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn { flex: 1; }
+
+.stats-panel {
+  background: rgba(0,0,0,0.25);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.stat-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--accent-cyan);
+  font-weight: 500;
+}
+
+.generated-text {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--accent-green);
+  min-height: 40px;
+  max-height: 80px;
+  overflow-y: auto;
+  word-wrap: break-word;
+  line-height: 1.5;
+}
+
+.generated-text .prompt-part { color: var(--text-dim); }
+.generated-text .gen-part { color: var(--accent-green); }
+
+/* ==================== MAIN PIPELINE ==================== */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pipeline-header {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--glass-border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.pipeline-header h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 3px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple), var(--accent-orange));
+  border-radius: 2px;
+  transition: width 0.4s ease;
+}
+
+.status-text {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: 'JetBrains Mono', monospace;
+  min-width: 120px;
+  text-align: right;
+}
+
+.pipeline-container {
+  flex: 1;
+  display: flex;
+  gap: var(--stage-gap);
+  padding: 16px 20px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  align-items: stretch;
+}
+
+/* ==================== STAGE PANELS ==================== */
+.stage {
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  flex-shrink: 0;
+  transition: border-color 0.3s, box-shadow 0.3s;
+  overflow: hidden;
+}
+
+.stage.active {
+  border-color: var(--accent-cyan);
+  box-shadow: var(--glow-cyan);
+}
+
+.stage.complete {
+  border-color: rgba(0, 255, 136, 0.3);
+}
+
+.stage-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--glass-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.stage-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.stage-num.s1 { background: rgba(0, 240, 255, 0.15); color: var(--accent-cyan); }
+.stage-num.s2 { background: rgba(188, 19, 254, 0.15); color: var(--accent-purple); }
+.stage-num.s3 { background: rgba(255, 94, 58, 0.15); color: var(--accent-orange); }
+.stage-num.s4 { background: rgba(0, 255, 136, 0.15); color: var(--accent-green); }
+.stage-num.s5 { background: rgba(255, 215, 0, 0.15); color: var(--accent-yellow); }
+.stage-num.s6 { background: rgba(0, 240, 255, 0.15); color: var(--accent-cyan); }
+
+.stage-title {
+  font-size: 12px;
+  font-weight: 600;
+  flex: 1;
+}
+
+.info-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--text-muted);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+  font-style: italic;
+  font-family: 'Georgia', serif;
+}
+
+.info-btn:hover {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+  box-shadow: var(--glow-cyan);
+}
+
+.stage-body {
+  flex: 1;
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Stage-specific widths */
+#stage-tokenization { min-width: 260px; width: 260px; }
+#stage-embedding { min-width: 280px; width: 280px; }
+#stage-transformer { min-width: 420px; width: 420px; }
+#stage-layers { min-width: 200px; width: 200px; }
+#stage-output { min-width: 320px; width: 320px; }
+#stage-loop { min-width: 180px; width: 180px; }
+
+/* ==================== TOKENIZATION ==================== */
+.token-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.token-chip {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.2s, opacity 0.3s;
+  cursor: default;
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.token-chip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.token-chip .tok-text { font-weight: 600; }
+.token-chip .tok-id { font-size: 8px; opacity: 0.6; }
+
+.vocab-info {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--glass-border);
+}
+
+/* ==================== EMBEDDINGS ==================== */
+.embedding-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateX(-10px);
+  transition: all 0.3s;
+}
+
+.embedding-row.visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.emb-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: var(--text-dim);
+  min-width: 50px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emb-heatmap {
+  display: flex;
+  gap: 1px;
+  flex: 1;
+}
+
+.emb-cell {
+  width: 12px;
+  height: 18px;
+  border-radius: 2px;
+  transition: background 0.3s;
+}
+
+.emb-op {
+  font-size: 10px;
+  color: var(--accent-cyan);
+  font-weight: 700;
+  min-width: 12px;
+  text-align: center;
+}
+
+.embedding-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 9px;
+  color: var(--text-muted);
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* ==================== TRANSFORMER ==================== */
+.transformer-tabs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.transformer-tab {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255,255,255,0.04);
+  color: var(--text-dim);
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+
+.transformer-tab:hover { background: rgba(255,255,255,0.08); }
+.transformer-tab.active {
+  background: rgba(0, 240, 255, 0.1);
+  color: var(--accent-cyan);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.transformer-content { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.transformer-pane { display: none; flex-direction: column; gap: 8px; }
+.transformer-pane.active { display: flex; }
+
+.attn-head-selector {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.head-btn {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255,255,255,0.04);
+  color: var(--text-dim);
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+
+.head-btn:hover { background: rgba(255,255,255,0.08); }
+.head-btn.active {
+  background: rgba(188, 19, 254, 0.15);
+  color: var(--accent-purple);
+  border-color: rgba(188, 19, 254, 0.3);
+}
+
+.attn-heatmap-container {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+}
+
+.attn-heatmap-container canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+}
+
+.attn-tooltip {
+  position: absolute;
+  background: rgba(0,0,0,0.9);
+  border: 1px solid var(--accent-cyan);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text);
+  pointer-events: none;
+  display: none;
+  z-index: 100;
+  white-space: nowrap;
+}
+
+.qkv-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qkv-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qkv-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 14px;
+}
+
+.qkv-bar {
+  flex: 1;
+  height: 12px;
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  gap: 1px;
+}
+
+.qkv-cell {
+  flex: 1;
+  border-radius: 1px;
+}
+
+.ffn-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.ffn-layer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.ffn-bar {
+  height: 24px;
+  border-radius: 6px;
+  transition: width 0.5s ease;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ffn-bar span {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(0,0,0,0.6);
+  white-space: nowrap;
+}
+
+.ffn-label {
+  font-size: 9px;
+  color: var(--text-dim);
+  min-width: 70px;
+}
+
+.ffn-arrow {
+  color: var(--accent-orange);
+  font-size: 16px;
+  text-align: center;
+}
+
+.residual-visual {
+  position: relative;
+  padding: 10px;
+  border: 1px dashed rgba(0, 255, 136, 0.3);
+  border-radius: 8px;
+}
+
+.residual-label {
+  font-size: 9px;
+  color: var(--accent-green);
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.residual-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+
+.residual-box {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.residual-plus {
+  color: var(--accent-green);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sublabel {
+  font-size: 9px;
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+}
+
+/* ==================== LAYERS ==================== */
+.layer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.layer-block {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-family: 'JetBrains Mono', monospace;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid transparent;
+  transition: all 0.3s;
+  cursor: default;
+  min-height: 22px;
+}
+
+.layer-block .layer-label-text { font-weight: 600; }
+.layer-block .layer-role { font-size: 8px; opacity: 0.5; }
+
+.layer-block.active-layer {
+  border-color: var(--accent-cyan);
+  box-shadow: inset 0 0 10px rgba(0, 240, 255, 0.1);
+}
+
+.layer-block.processed {
+  opacity: 0.7;
+}
+
+.residual-stream-label {
+  font-size: 9px;
+  color: var(--accent-green);
+  text-align: center;
+  padding: 6px 0;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* ==================== OUTPUT ==================== */
+.logits-chart-container {
+  position: relative;
+  min-height: 160px;
+  flex-shrink: 0;
+}
+
+.logits-chart-container canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+}
+
+.output-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sampled-token {
+  text-align: center;
+  padding: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: rgba(0,0,0,0.2);
+}
+
+.sampled-token .big-token {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+
+.sampled-token .token-prob {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+/* ==================== LOOP ==================== */
+.loop-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.loop-arrow-svg {
+  width: 100px;
+  height: 100px;
+}
+
+.loop-text {
+  font-size: 11px;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.loop-step-counter {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.loop-total {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* ==================== TOOLTIP OVERLAY ==================== */
+.info-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.6);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.info-overlay.visible { display: flex; }
+
+.info-card {
+  background: var(--panel-solid);
+  border: 1px solid var(--glass-border-light);
+  border-radius: 16px;
+  padding: 28px 32px;
+  max-width: 480px;
+  width: 90%;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+
+.info-card h3 {
+  font-size: 16px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.info-card p {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+}
+
+.info-card .close-info {
+  margin-top: 16px;
+  padding: 6px 16px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--glass-border-light);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.info-card .close-info:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+
+/* ==================== ANIMATIONS ==================== */
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+@keyframes flow-right {
+  0% { transform: translateX(-5px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+.flow-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 18px;
+  animation: pulse-glow 2s infinite;
+}
+
+.flow-arrow.active { color: var(--accent-cyan); }
+
+/* ==================== RESPONSIVE ==================== */
+@media (max-width: 900px) {
+  .sidebar { width: 100%; min-width: unset; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--glass-border); }
+  body { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-title">LLM Transformer Visualizer</div>
+
+  <div class="sidebar-section">
+    <label>Input Text</label>
+    <textarea id="inputText" placeholder="Type your prompt here...">The cat sat on</textarea>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Model Preset</label>
+    <select id="modelPreset">
+      <option value="gpt2" selected>GPT-2 Small (124M)</option>
+      <option value="llama8b">Llama 3 8B</option>
+      <option value="llama70b">Llama 3 70B</option>
+      <option value="gpt3">GPT-3 175B</option>
+    </select>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Temperature</label>
+    <div class="slider-row">
+      <input type="range" id="temperature" min="0" max="2" step="0.05" value="1.0">
+      <span class="slider-val" id="tempVal">1.00</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Top-K</label>
+    <div class="slider-row">
+      <input type="range" id="topK" min="1" max="100" step="1" value="40">
+      <span class="slider-val" id="topKVal">40</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Top-P (Nucleus)</label>
+    <div class="slider-row">
+      <input type="range" id="topP" min="0" max="1" step="0.01" value="0.95">
+      <span class="slider-val" id="topPVal">0.95</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Animation Speed</label>
+    <div class="slider-row">
+      <input type="range" id="animSpeed" min="0.2" max="3" step="0.1" value="1.0">
+      <span class="slider-val" id="speedVal">1.0x</span>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnProcess">Process</button>
+    <button class="btn btn-secondary" id="btnAutoGen">Auto-Gen</button>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Generated Output</label>
+    <div class="generated-text" id="generatedText">
+      <span class="prompt-part"></span><span class="gen-part"></span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <label>Model Stats</label>
+    <div class="stats-panel" id="statsPanel">
+      <div class="stat-item"><span class="stat-label">Parameters</span><span class="stat-value" id="statParams">124M</span></div>
+      <div class="stat-item"><span class="stat-label">Layers</span><span class="stat-value" id="statLayers">12</span></div>
+      <div class="stat-item"><span class="stat-label">d_model</span><span class="stat-value" id="statDim">768</span></div>
+      <div class="stat-item"><span class="stat-label">Heads</span><span class="stat-value" id="statHeads">12</span></div>
+      <div class="stat-item"><span class="stat-label">d_head</span><span class="stat-value" id="statDHead">64</span></div>
+      <div class="stat-item"><span class="stat-label">Vocab</span><span class="stat-value" id="statVocab">100,256</span></div>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="pipeline-header">
+    <h2>Pipeline</h2>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="status-text" id="statusText">Ready</div>
+  </div>
+
+  <div class="pipeline-container" id="pipelineContainer">
+
+    <!-- STAGE 1: Tokenization -->
+    <div class="stage" id="stage-tokenization">
+      <div class="stage-header">
+        <div class="stage-num s1">1</div>
+        <div class="stage-title">Tokenization</div>
+        <button class="info-btn" data-info="tokenization">i</button>
+      </div>
+      <div class="stage-body">
+        <div class="token-chips" id="tokenChips"></div>
+        <div class="vocab-info" id="vocabInfo">100,256 tokens in vocabulary</div>
+      </div>
+    </div>
+
+    <div class="flow-arrow" id="arrow1">&rarr;</div>
+
+    <!-- STAGE 2: Embeddings -->
+    <div class="stage" id="stage-embedding">
+      <div class="stage-header">
+        <div class="stage-num s2">2</div>
+        <div class="stage-title">Embeddings + Position</div>
+        <button class="info-btn" data-info="embedding">i</button>
+      </div>
+      <div class="stage-body">
+        <div id="embeddingRows"></div>
+        <div class="embedding-legend">
+          <div class="legend-item"><div class="legend-swatch" style="background: var(--accent-purple);"></div> Token Emb</div>
+          <div class="legend-item"><div class="legend-swatch" style="background: var(--accent-cyan);"></div> + Pos Enc</div>
+          <div class="legend-item"><div class="legend-swatch" style="background: var(--accent-orange);"></div> = Combined</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow-arrow" id="arrow2">&rarr;</div>
+
+    <!-- STAGE 3: Transformer Block -->
+    <div class="stage" id="stage-transformer">
+      <div class="stage-header">
+        <div class="stage-num s3">3</div>
+        <div class="stage-title">Transformer Block</div>
+        <button class="info-btn" data-info="transformer">i</button>
+      </div>
+      <div class="stage-body">
+        <div class="transformer-tabs">
+          <div class="transformer-tab active" data-pane="attention">Attention</div>
+          <div class="transformer-tab" data-pane="ffn">FFN / MLP</div>
+          <div class="transformer-tab" data-pane="residual">Residual + Norm</div>
+        </div>
+        <div class="transformer-content">
+          <!-- Attention Pane -->
+          <div class="transformer-pane active" id="pane-attention">
+            <div class="sublabel">Q K V projections per token</div>
+            <div class="qkv-visual" id="qkvVisual"></div>
+            <div class="sublabel" style="margin-top:6px;">Attention Heads</div>
+            <div class="attn-head-selector" id="attnHeadSelector"></div>
+            <div class="sublabel">Attention Weights (hover for details)</div>
+            <div class="attn-heatmap-container" id="attnHeatmapContainer">
+              <canvas id="attnCanvas"></canvas>
+              <div class="attn-tooltip" id="attnTooltip"></div>
+            </div>
+            <div class="sublabel">Causal mask: token i attends only to j &le; i</div>
+          </div>
+          <!-- FFN Pane -->
+          <div class="transformer-pane" id="pane-ffn">
+            <div class="sublabel">Feed-Forward Network (MLP)</div>
+            <div class="ffn-visual" id="ffnVisual">
+              <div class="ffn-layer">
+                <span class="ffn-label">Input</span>
+                <div class="ffn-bar" id="ffnInput" style="width:40%;background:var(--accent-purple);"><span>d_model</span></div>
+              </div>
+              <div class="ffn-arrow">&darr; Linear + GELU</div>
+              <div class="ffn-layer">
+                <span class="ffn-label">Expand</span>
+                <div class="ffn-bar" id="ffnExpand" style="width:100%;background:var(--accent-orange);"><span>4 &times; d_model</span></div>
+              </div>
+              <div class="ffn-arrow">&darr; Linear</div>
+              <div class="ffn-layer">
+                <span class="ffn-label">Output</span>
+                <div class="ffn-bar" id="ffnOutput" style="width:40%;background:var(--accent-green);"><span>d_model</span></div>
+              </div>
+            </div>
+            <div class="sublabel" style="color: var(--accent-orange);">"This is where factual knowledge is stored"</div>
+          </div>
+          <!-- Residual Pane -->
+          <div class="transformer-pane" id="pane-residual">
+            <div class="sublabel">Residual (Skip) Connection</div>
+            <div class="residual-visual">
+              <div class="residual-label">Layer Norm &rarr; Sublayer &rarr; Add &amp; Norm</div>
+              <div class="residual-flow">
+                <div class="residual-box" style="background:rgba(188,19,254,0.15);color:var(--accent-purple);">Input x</div>
+                <div class="residual-plus">+</div>
+                <div class="residual-box" style="background:rgba(255,94,58,0.15);color:var(--accent-orange);">Sublayer(x)</div>
+                <div class="residual-plus">=</div>
+                <div class="residual-box" style="background:rgba(0,255,136,0.15);color:var(--accent-green);">Output</div>
+              </div>
+            </div>
+            <div class="sublabel" style="margin-top:10px;">Why residual connections matter:</div>
+            <p style="font-size:10px;color:var(--text-dim);line-height:1.5;">
+              The skip connection adds the sublayer's output back to its input. This creates a "residual stream" -- a highway for information to flow through the network without degradation. Without it, deep networks (32-96 layers) would fail to train due to vanishing gradients.
+            </p>
+            <div class="sublabel" style="margin-top:10px;">Layer Normalization</div>
+            <p style="font-size:10px;color:var(--text-dim);line-height:1.5;">
+              Normalizes activations to have mean 0 and variance 1 across the feature dimension. Stabilizes training and speeds convergence. Applied before each sublayer (Pre-Norm) in modern transformers.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow-arrow" id="arrow3">&rarr;</div>
+
+    <!-- STAGE 4: Layer Stack -->
+    <div class="stage" id="stage-layers">
+      <div class="stage-header">
+        <div class="stage-num s4">4</div>
+        <div class="stage-title">Layer Stack</div>
+        <button class="info-btn" data-info="layers">i</button>
+      </div>
+      <div class="stage-body">
+        <div class="residual-stream-label">&darr; Residual Stream &darr;</div>
+        <div class="layer-stack" id="layerStack"></div>
+      </div>
+    </div>
+
+    <div class="flow-arrow" id="arrow4">&rarr;</div>
+
+    <!-- STAGE 5: Output -->
+    <div class="stage" id="stage-output">
+      <div class="stage-header">
+        <div class="stage-num s5">5</div>
+        <div class="stage-title">Output Generation</div>
+        <button class="info-btn" data-info="output">i</button>
+      </div>
+      <div class="stage-body">
+        <div class="output-section-label">Top Token Logits &amp; Probabilities</div>
+        <div class="logits-chart-container" id="logitsChartContainer">
+          <canvas id="logitsCanvas"></canvas>
+        </div>
+        <div class="sampled-token" id="sampledToken">
+          <div class="big-token" id="bigToken">--</div>
+          <div class="token-prob" id="tokenProb">Waiting...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow-arrow" id="arrow5">&larr;</div>
+
+    <!-- STAGE 6: Loop -->
+    <div class="stage" id="stage-loop">
+      <div class="stage-header">
+        <div class="stage-num s6">6</div>
+        <div class="stage-title">Autoregressive</div>
+        <button class="info-btn" data-info="loop">i</button>
+      </div>
+      <div class="stage-body">
+        <div class="loop-visual">
+          <svg class="loop-arrow-svg" viewBox="0 0 100 100">
+            <defs>
+              <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="var(--accent-cyan)"/>
+              </marker>
+            </defs>
+            <path d="M 50 15 A 35 35 0 1 1 15 50" fill="none" stroke="var(--accent-cyan)" stroke-width="2.5" stroke-dasharray="4 3" marker-end="url(#arrowhead)" opacity="0.6"/>
+            <text x="50" y="55" text-anchor="middle" fill="var(--text-dim)" font-size="8" font-family="Inter">append</text>
+            <text x="50" y="65" text-anchor="middle" fill="var(--text-dim)" font-size="8" font-family="Inter">token</text>
+          </svg>
+          <div class="loop-step-counter" id="loopCounter">0</div>
+          <div class="loop-total">tokens generated</div>
+          <div class="loop-text">Selected token is appended to input, then the entire sequence is processed again to predict the next token.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- INFO OVERLAY -->
+<div class="info-overlay" id="infoOverlay">
+  <div class="info-card">
+    <h3 id="infoTitle"></h3>
+    <p id="infoBody"></p>
+    <button class="close-info" id="closeInfo">Close</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIGURATION & STATE
+// ============================================================
+const MODEL_PRESETS = {
+  gpt2:    { name: 'GPT-2 Small',  params: '124M',  layers: 12, dim: 768,   heads: 12, vocab: 100256 },
+  llama8b: { name: 'Llama 3 8B',   params: '8B',    layers: 32, dim: 4096,  heads: 32, vocab: 128256 },
+  llama70b:{ name: 'Llama 3 70B',  params: '70B',   layers: 80, dim: 8192,  heads: 64, vocab: 128256 },
+  gpt3:    { name: 'GPT-3 175B',   params: '175B',  layers: 96, dim: 12288, heads: 96, vocab: 100256 },
+};
+
+const INFO_TEXTS = {
+  tokenization: {
+    title: 'Stage 1: Tokenization',
+    body: 'Text is split into subword tokens using Byte Pair Encoding (BPE). Common words become single tokens, while rare words are split into pieces. For example, "understanding" might become ["under", "stand", "ing"]. Each token is mapped to an integer ID from a fixed vocabulary (typically 100K-128K tokens). This is the only stage that handles raw text -- everything after this works with numbers.'
+  },
+  embedding: {
+    title: 'Stage 2: Token Embeddings + Positional Encoding',
+    body: 'Each token ID is looked up in a learned embedding table, producing a high-dimensional vector (e.g., 768 or 4096 numbers). Since transformers process all tokens in parallel (unlike RNNs), they need positional encoding to know token order. A position-dependent signal (originally sine/cosine waves, now often learned) is ADDED to each token embedding. The result is a combined representation that encodes both what the token is and where it appears.'
+  },
+  transformer: {
+    title: 'Stage 3: Transformer Block',
+    body: 'Each transformer block has two sublayers: Multi-Head Self-Attention and a Feed-Forward Network (FFN/MLP). In attention, each token creates a Query ("what am I looking for?"), Key ("what do I contain?"), and Value ("what information do I provide?"). Attention scores are computed as QK^T/sqrt(d_k), masked to prevent looking at future tokens, then softmaxed into weights. Multiple heads run in parallel, each learning different attention patterns. The FFN then processes each position independently through an expand-compress network, where research shows factual knowledge is stored.'
+  },
+  layers: {
+    title: 'Stage 4: Layer Stack',
+    body: 'A transformer consists of N identical layers stacked sequentially (12 for GPT-2, up to 96 for GPT-3). Data flows through each layer in order -- not in parallel. Research shows different layers learn different things: early layers capture syntax and local patterns, middle layers capture semantic relationships and entity tracking, and late layers specialize in task-specific reasoning. A "residual stream" backbone connects all layers, allowing information to flow directly from early to late layers.'
+  },
+  output: {
+    title: 'Stage 5: Output Generation',
+    body: 'After the final layer, the hidden state is projected to vocabulary-sized logits via the unembedding matrix (often the transpose of the embedding matrix). Temperature divides logits BEFORE softmax: low temperature (<1) sharpens the distribution (more deterministic), high temperature (>1) flattens it (more creative). After softmax, Top-K keeps only the K most probable tokens, and Top-P (nucleus sampling) keeps the smallest set whose cumulative probability exceeds P. A token is then sampled from this filtered distribution.'
+  },
+  loop: {
+    title: 'Stage 6: Autoregressive Generation',
+    body: 'LLMs generate ONE token at a time. The selected token is appended to the input sequence, and the entire sequence is processed again through all stages to predict the next token. This is why generation is slow compared to understanding -- each new token requires a full forward pass. The process repeats until a stop token is generated or a maximum length is reached. This is fundamentally different from generating all tokens at once.'
+  }
+};
+
+// Pseudo-vocabulary for simulation
+const VOCAB = [
+  'the', 'a', 'an', 'is', 'was', 'are', 'were', 'be', 'been', 'being',
+  'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should',
+  'may', 'might', 'must', 'shall', 'can', 'need', 'dare', 'ought', 'used', 'to',
+  'of', 'in', 'for', 'on', 'with', 'at', 'by', 'from', 'up', 'about',
+  'into', 'through', 'during', 'before', 'after', 'above', 'below', 'between', 'out', 'off',
+  'and', 'but', 'or', 'nor', 'not', 'so', 'yet', 'both', 'either', 'neither',
+  'cat', 'dog', 'mat', 'hat', 'bat', 'rat', 'sat', 'fat', 'pat', 'flat',
+  'house', 'tree', 'car', 'book', 'table', 'chair', 'door', 'window', 'floor', 'wall',
+  'man', 'woman', 'child', 'person', 'people', 'world', 'day', 'time', 'year', 'way',
+  'thing', 'life', 'hand', 'part', 'place', 'case', 'week', 'work', 'system', 'program',
+  'question', 'home', 'water', 'room', 'mother', 'area', 'money', 'story', 'fact', 'month',
+  'lot', 'right', 'study', 'problem', 'game', 'line', 'end', 'member', 'city', 'run',
+  'said', 'went', 'came', 'made', 'found', 'thought', 'told', 'gave', 'left', 'got',
+  'new', 'old', 'big', 'small', 'good', 'bad', 'long', 'short', 'high', 'low',
+  'first', 'last', 'next', 'few', 'more', 'most', 'other', 'some', 'any', 'each',
+  'very', 'just', 'also', 'now', 'then', 'here', 'there', 'when', 'where', 'how',
+  'all', 'many', 'well', 'back', 'much', 'go', 'come', 'make', 'like', 'know',
+  'take', 'see', 'look', 'find', 'give', 'tell', 'think', 'say', 'help', 'turn',
+  'start', 'show', 'hear', 'play', 'move', 'live', 'believe', 'hold', 'bring', 'happen',
+  'write', 'sit', 'stand', 'lose', 'pay', 'meet', 'include', 'continue', 'set', 'learn',
+  'change', 'lead', 'understand', 'watch', 'follow', 'stop', 'create', 'speak', 'read', 'spend',
+  'grow', 'open', 'walk', 'win', 'offer', 'remember', 'love', 'consider', 'appear', 'buy',
+  'wait', 'serve', 'die', 'send', 'expect', 'build', 'stay', 'fall', 'cut', 'reach',
+  'kill', 'remain', 'suggest', 'raise', 'pass', 'sell', 'require', 'report', 'decide', 'pull',
+  'it', 'he', 'she', 'they', 'we', 'you', 'I', 'me', 'him', 'her',
+  'them', 'us', 'my', 'your', 'his', 'its', 'our', 'their', 'this', 'that',
+  'these', 'those', 'what', 'which', 'who', 'whom', 'whose', 'why', 'because', 'if',
+  'while', 'until', 'although', 'since', 'even', 'though', 'whether', 'never', 'always', 'often',
+  'however', 'therefore', 'thus', 'hence', 'indeed', 'perhaps', 'already', 'still', 'only', 'really',
+  '.', ',', '!', '?', "'", '"', ':', ';', '-', '...'
+];
+
+const TOKEN_COLORS = [
+  'rgba(0,240,255,0.2)', 'rgba(188,19,254,0.2)', 'rgba(255,94,58,0.2)',
+  'rgba(0,255,136,0.2)', 'rgba(255,215,0,0.2)', 'rgba(255,105,180,0.2)',
+  'rgba(100,149,237,0.2)', 'rgba(255,165,0,0.2)',
+];
+
+const TOKEN_BORDER_COLORS = [
+  'rgba(0,240,255,0.5)', 'rgba(188,19,254,0.5)', 'rgba(255,94,58,0.5)',
+  'rgba(0,255,136,0.5)', 'rgba(255,215,0,0.5)', 'rgba(255,105,180,0.5)',
+  'rgba(100,149,237,0.5)', 'rgba(255,165,0,0.5)',
+];
+
+let state = {
+  model: MODEL_PRESETS.gpt2,
+  modelKey: 'gpt2',
+  temperature: 1.0,
+  topK: 40,
+  topP: 0.95,
+  animSpeed: 1.0,
+  tokens: [],
+  tokenIds: [],
+  embeddings: [],
+  positionalEnc: [],
+  combined: [],
+  attentionWeights: [], // [head][i][j]
+  currentHead: 0,
+  logits: [],
+  probabilities: [],
+  topTokens: [],
+  sampledIdx: -1,
+  generatedTokens: [],
+  promptText: '',
+  isProcessing: false,
+  isAutoGen: false,
+  stepCount: 0,
+  activeLayer: -1,
+};
+
+// ============================================================
+// SEEDED RANDOM for deterministic simulation
+// ============================================================
+function seededRandom(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 1664525 + 1013904223) & 0xFFFFFFFF;
+    return (s >>> 0) / 0xFFFFFFFF;
+  };
+}
+
+function hashString(str) {
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash + str.charCodeAt(i)) & 0xFFFFFFFF;
+  }
+  return hash >>> 0;
+}
+
+// ============================================================
+// TOKENIZER (simulated BPE)
+// ============================================================
+function tokenize(text) {
+  const tokens = [];
+  const ids = [];
+  // Split on word boundaries, keep punctuation
+  const parts = text.match(/[a-zA-Z]+(?:'[a-zA-Z]+)?|[0-9]+|[^\s]/g) || [];
+  for (const part of parts) {
+    const lower = part.toLowerCase();
+    // Check if it's in our vocab as a whole word
+    const vIdx = VOCAB.indexOf(lower);
+    if (vIdx >= 0) {
+      tokens.push(part);
+      ids.push(1000 + vIdx);
+    } else if (part.length > 5) {
+      // Simulate BPE split for longer unknown words
+      const mid = Math.ceil(part.length * 0.6);
+      const p1 = part.slice(0, mid);
+      const p2 = part.slice(mid);
+      tokens.push(p1, p2);
+      ids.push(hashString(p1) % 90000 + 10000, hashString(p2) % 90000 + 10000);
+    } else {
+      tokens.push(part);
+      ids.push(hashString(part) % 90000 + 10000);
+    }
+  }
+  return { tokens, ids };
+}
+
+// ============================================================
+// EMBEDDING GENERATION (deterministic per token)
+// ============================================================
+const EMB_DISPLAY_DIM = 16; // Visual dimensions to show
+
+function generateEmbedding(tokenId) {
+  const rng = seededRandom(tokenId * 7919);
+  const emb = [];
+  for (let i = 0; i < EMB_DISPLAY_DIM; i++) {
+    emb.push(rng() * 2 - 1); // Range [-1, 1]
+  }
+  return emb;
+}
+
+function generatePositionalEncoding(pos) {
+  const enc = [];
+  for (let i = 0; i < EMB_DISPLAY_DIM; i++) {
+    const freq = 1 / Math.pow(10000, (2 * Math.floor(i / 2)) / EMB_DISPLAY_DIM);
+    enc.push(i % 2 === 0 ? Math.sin(pos * freq) : Math.cos(pos * freq));
+  }
+  return enc;
+}
+
+function addVectors(a, b) {
+  return a.map((v, i) => v + b[i]);
+}
+
+// ============================================================
+// ATTENTION COMPUTATION
+// ============================================================
+function computeAttention(combinedEmbeddings, numHeads) {
+  const n = combinedEmbeddings.length;
+  const displayHeads = Math.min(numHeads, 8);
+  const allWeights = [];
+
+  for (let h = 0; h < displayHeads; h++) {
+    const rng = seededRandom(h * 31337 + 42);
+    // Generate Q, K per head with different random projections
+    const Q = [];
+    const K = [];
+    for (let i = 0; i < n; i++) {
+      const q = [];
+      const k = [];
+      for (let d = 0; d < EMB_DISPLAY_DIM; d++) {
+        const wq = rng() * 2 - 1;
+        const wk = rng() * 2 - 1;
+        q.push(combinedEmbeddings[i][d] * wq);
+        k.push(combinedEmbeddings[i][d] * wk);
+      }
+      Q.push(q);
+      K.push(k);
+    }
+
+    // Compute attention scores: QK^T / sqrt(d_k)
+    const dk = Math.sqrt(EMB_DISPLAY_DIM);
+    const weights = [];
+    for (let i = 0; i < n; i++) {
+      const row = [];
+      for (let j = 0; j < n; j++) {
+        if (j > i) {
+          // Causal mask: future tokens get -infinity
+          row.push(-Infinity);
+        } else {
+          let dot = 0;
+          for (let d = 0; d < EMB_DISPLAY_DIM; d++) {
+            dot += Q[i][d] * K[j][d];
+          }
+          row.push(dot / dk);
+        }
+      }
+      weights.push(row);
+    }
+
+    // Apply softmax per row
+    for (let i = 0; i < n; i++) {
+      const row = weights[i];
+      const maxVal = Math.max(...row.filter(v => v !== -Infinity));
+      let sumExp = 0;
+      const exps = row.map(v => {
+        if (v === -Infinity) return 0;
+        const e = Math.exp(v - maxVal);
+        sumExp += e;
+        return e;
+      });
+      weights[i] = exps.map(e => e / sumExp);
+    }
+
+    allWeights.push(weights);
+  }
+
+  return allWeights;
+}
+
+// ============================================================
+// CONTEXT-AWARE NEXT-TOKEN PREDICTION
+// ============================================================
+// Bigram/trigram table: maps last token(s) to likely next tokens with relative weights
+// This simulates what a real LLM learns from training data
+const NEXT_TOKEN_TABLE = {
+  // Articles -> nouns, adjectives
+  'the': { 'cat': 5, 'dog': 4, 'man': 4, 'woman': 3, 'world': 3, 'big': 3, 'old': 3, 'new': 3, 'first': 3, 'small': 2, 'house': 3, 'book': 2, 'end': 2, 'way': 2, 'day': 3, 'time': 3, 'hat': 3, 'mat': 3, 'door': 2, 'room': 2, 'table': 2 },
+  'a': { 'big': 4, 'new': 4, 'small': 3, 'good': 3, 'long': 3, 'cat': 3, 'dog': 3, 'man': 3, 'woman': 2, 'child': 2, 'house': 2, 'book': 2, 'very': 2, 'few': 2, 'lot': 2, 'day': 2 },
+  'an': { 'old': 4, 'other': 3, 'area': 2, 'end': 2 },
+  // Pronouns -> verbs
+  'I': { 'am': 6, 'was': 4, 'have': 4, 'will': 3, 'would': 3, 'can': 3, 'think': 3, 'know': 3, 'said': 2, 'thought': 2, 'do': 2, 'like': 2, 'see': 2 },
+  'he': { 'is': 5, 'was': 5, 'has': 3, 'had': 3, 'said': 4, 'will': 2, 'would': 3, 'could': 2, 'did': 2, 'went': 2, 'came': 2, 'thought': 2 },
+  'she': { 'is': 5, 'was': 5, 'has': 3, 'had': 3, 'said': 4, 'will': 2, 'would': 3, 'could': 2, 'did': 2, 'went': 2, 'came': 2, 'thought': 2 },
+  'it': { 'is': 6, 'was': 5, 'has': 3, 'will': 3, 'would': 3, 'can': 2, 'does': 2, 'could': 2 },
+  'they': { 'are': 5, 'were': 4, 'have': 4, 'will': 3, 'would': 3, 'can': 2, 'said': 2, 'do': 2, 'went': 2, 'came': 2 },
+  'we': { 'are': 5, 'were': 4, 'have': 4, 'will': 3, 'would': 3, 'can': 3, 'do': 2, 'need': 2, 'must': 2, 'should': 2 },
+  'you': { 'are': 5, 'were': 3, 'have': 4, 'will': 3, 'would': 3, 'can': 3, 'do': 2, 'know': 3, 'need': 2, 'should': 2 },
+  // Verbs -> various continuations
+  'is': { 'a': 5, 'the': 4, 'not': 4, 'very': 3, 'it': 2, 'an': 2, 'good': 2, 'new': 2, 'here': 2 },
+  'was': { 'a': 5, 'the': 4, 'not': 3, 'very': 2, 'in': 2, 'on': 2, 'going': 2 },
+  'are': { 'the': 3, 'not': 3, 'you': 2, 'they': 2, 'we': 2, 'many': 2, 'some': 2, 'very': 2 },
+  'have': { 'a': 4, 'the': 3, 'been': 4, 'not': 3, 'to': 3, 'had': 2, 'made': 2, 'some': 2 },
+  'had': { 'a': 4, 'the': 3, 'been': 4, 'not': 3, 'to': 3, 'no': 2, 'made': 2 },
+  'will': { 'be': 5, 'have': 3, 'not': 3, 'come': 2, 'go': 2, 'make': 2, 'take': 2, 'find': 2 },
+  'would': { 'be': 5, 'have': 3, 'not': 3, 'like': 3, 'come': 2, 'go': 2, 'make': 2 },
+  'can': { 'be': 4, 'see': 3, 'do': 3, 'make': 2, 'find': 2, 'help': 2, 'not': 3, 'you': 2 },
+  'do': { 'not': 4, 'you': 3, 'it': 3, 'the': 2, 'this': 2, 'that': 2 },
+  'said': { 'the': 4, 'he': 3, 'she': 3, 'that': 3, 'it': 2, 'I': 2, '.': 3 },
+  // Prepositions -> articles, nouns
+  'in': { 'the': 6, 'a': 4, 'this': 2, 'his': 2, 'her': 2, 'my': 2, 'our': 2, 'it': 2 },
+  'on': { 'the': 6, 'a': 3, 'his': 2, 'her': 2, 'my': 2, 'it': 2, 'top': 2 },
+  'at': { 'the': 5, 'a': 3, 'home': 2, 'all': 2, 'first': 2, 'him': 2, 'her': 2 },
+  'of': { 'the': 6, 'a': 4, 'his': 2, 'her': 2, 'it': 2, 'this': 2, 'all': 2, 'my': 2 },
+  'for': { 'the': 5, 'a': 4, 'his': 2, 'her': 2, 'it': 2, 'this': 2, 'all': 2, 'you': 2 },
+  'with': { 'the': 5, 'a': 4, 'his': 2, 'her': 2, 'it': 2, 'this': 2 },
+  'to': { 'the': 5, 'be': 4, 'a': 3, 'do': 3, 'make': 2, 'get': 2, 'go': 2, 'see': 2, 'find': 2, 'have': 2, 'him': 2, 'her': 2 },
+  'from': { 'the': 5, 'a': 3, 'his': 2, 'her': 2 },
+  'by': { 'the': 5, 'a': 3, 'his': 2, 'her': 2 },
+  // Conjunctions
+  'and': { 'the': 4, 'a': 3, 'he': 3, 'she': 3, 'it': 3, 'I': 2, 'they': 2, 'then': 2, 'so': 2, 'that': 2 },
+  'but': { 'the': 3, 'he': 3, 'she': 3, 'it': 3, 'I': 3, 'not': 2, 'they': 2, 'we': 2 },
+  'or': { 'the': 3, 'a': 3, 'not': 2, 'you': 2, 'it': 2 },
+  // Adjectives -> nouns
+  'big': { 'house': 3, 'man': 3, 'dog': 3, 'cat': 2, 'tree': 2, 'room': 2, 'city': 2 },
+  'old': { 'man': 4, 'woman': 3, 'house': 3, 'dog': 2, 'cat': 2, 'friend': 2, 'book': 2 },
+  'new': { 'world': 3, 'house': 3, 'day': 3, 'way': 2, 'home': 2, 'book': 2, 'year': 2, 'life': 2 },
+  'good': { 'man': 3, 'day': 3, 'time': 3, 'thing': 2, 'place': 2, 'book': 2, 'work': 2, '.': 2 },
+  'small': { 'house': 3, 'room': 3, 'dog': 2, 'cat': 2, 'child': 2, 'table': 2 },
+  // Nouns -> verbs, prepositions, punctuation
+  'cat': { 'sat': 5, 'is': 3, 'was': 3, 'in': 3, 'and': 3, 'on': 2, 'who': 3, '.': 2, 'came': 2 },
+  'dog': { 'is': 3, 'was': 3, 'and': 3, 'sat': 2, 'ran': 2, '.': 2, 'came': 2 },
+  'hat': { 'and': 4, '.': 4, 'is': 2, 'was': 2, 'on': 2, 'sat': 3, ',': 3, 'who': 2, 'came': 2 },
+  'mat': { 'and': 3, '.': 4, 'is': 2, 'was': 2, 'in': 2, ',': 2 },
+  'man': { 'who': 4, 'is': 3, 'was': 3, 'and': 3, 'in': 2, 'with': 2, 'said': 2, '.': 2, 'came': 2 },
+  'woman': { 'who': 4, 'is': 3, 'was': 3, 'and': 3, 'in': 2, 'with': 2, 'said': 2, '.': 2 },
+  'house': { 'is': 3, 'was': 3, 'and': 3, 'on': 2, 'with': 2, '.': 3 },
+  'day': { 'is': 2, 'was': 2, 'and': 3, 'of': 2, '.': 3, ',': 2, 'the': 2, 'when': 2 },
+  'time': { 'is': 2, 'was': 2, 'and': 3, 'to': 3, 'of': 2, '.': 3, ',': 2, 'when': 2 },
+  'world': { 'is': 3, 'was': 3, 'and': 3, 'of': 2, '.': 3, ',': 2, 'where': 2 },
+  'people': { 'are': 4, 'were': 3, 'who': 3, 'and': 3, 'in': 2, 'have': 2 },
+  'book': { 'is': 3, 'was': 3, 'and': 3, 'of': 2, 'about': 2, 'on': 2, '.': 3 },
+  // am -> adjective/noun phrases
+  'am': { 'a': 4, 'the': 3, 'not': 3, 'here': 2, 'going': 2, 'very': 2, 'I': 2 },
+  'sat': { 'on': 5, 'in': 3, 'down': 3, 'and': 2, 'by': 2, 'there': 2, '.': 2 },
+  // Punctuation
+  '.': { 'the': 5, 'I': 4, 'he': 3, 'she': 3, 'it': 3, 'a': 3, 'we': 2, 'they': 2, 'this': 2 },
+  ',': { 'and': 4, 'but': 3, 'the': 3, 'he': 2, 'she': 2, 'it': 2, 'which': 2, 'who': 2 },
+};
+
+// ============================================================
+// OUTPUT LOGITS & SAMPLING
+// ============================================================
+function computeLogits(combinedEmbeddings) {
+  // Get the last 1-2 tokens for context-aware prediction
+  const lastTokenIdx = state.tokens.length - 1;
+  const lastToken = (state.tokens[lastTokenIdx] || '').toLowerCase();
+  const prevToken = lastTokenIdx > 0 ? (state.tokens[lastTokenIdx - 1] || '').toLowerCase() : '';
+
+  // Base logits from embedding dot products (adds variety)
+  const lastEmb = combinedEmbeddings[combinedEmbeddings.length - 1];
+  const logits = [];
+  for (let i = 0; i < VOCAB.length; i++) {
+    const wRng = seededRandom(i * 4099 + 17);
+    let logit = 0;
+    for (let d = 0; d < EMB_DISPLAY_DIM; d++) {
+      logit += lastEmb[d] * (wRng() * 2 - 1);
+    }
+    logit *= 0.3; // Reduce random noise contribution
+    logits.push(logit);
+  }
+
+  // Apply context-aware bias from bigram table
+  const contextMap = NEXT_TOKEN_TABLE[lastToken];
+  if (contextMap) {
+    for (const [word, weight] of Object.entries(contextMap)) {
+      const idx = VOCAB.indexOf(word);
+      if (idx >= 0) {
+        logits[idx] += weight * 1.5; // Strong context boost
+      }
+    }
+  }
+
+  // Also check previous token for trigram-like patterns
+  const prevContextMap = NEXT_TOKEN_TABLE[prevToken];
+  if (prevContextMap) {
+    for (const [word, weight] of Object.entries(prevContextMap)) {
+      const idx = VOCAB.indexOf(word);
+      if (idx >= 0) {
+        logits[idx] += weight * 0.2; // Mild trigram influence
+      }
+    }
+  }
+
+  // Penalize repeating the same word that was just said
+  const lastIdx = VOCAB.indexOf(lastToken);
+  if (lastIdx >= 0) logits[lastIdx] -= 3;
+
+  return logits;
+}
+
+function applySoftmax(logits, temperature) {
+  const temp = Math.max(temperature, 0.01);
+  const scaled = logits.map(l => l / temp);
+  const maxVal = Math.max(...scaled);
+  const exps = scaled.map(l => Math.exp(l - maxVal));
+  const sumExp = exps.reduce((a, b) => a + b, 0);
+  return exps.map(e => e / sumExp);
+}
+
+function applyTopKTopP(probs, topK, topP) {
+  // Create indexed array
+  const indexed = probs.map((p, i) => ({ prob: p, idx: i }));
+  // Sort descending
+  indexed.sort((a, b) => b.prob - a.prob);
+
+  // Apply top-K
+  const topKFiltered = indexed.slice(0, topK);
+
+  // Apply top-P (nucleus)
+  let cumulative = 0;
+  const result = [];
+  for (const item of topKFiltered) {
+    result.push(item);
+    cumulative += item.prob;
+    if (cumulative >= topP) break;
+  }
+
+  // Renormalize
+  const total = result.reduce((s, item) => s + item.prob, 0);
+  return result.map(item => ({ ...item, prob: item.prob / total }));
+}
+
+function sampleToken(filtered) {
+  let r = Math.random();
+  for (const item of filtered) {
+    r -= item.prob;
+    if (r <= 0) return item;
+  }
+  return filtered[filtered.length - 1];
+}
+
+// ============================================================
+// DOM REFERENCES
+// ============================================================
+const $inputText = document.getElementById('inputText');
+const $modelPreset = document.getElementById('modelPreset');
+const $temperature = document.getElementById('temperature');
+const $topK = document.getElementById('topK');
+const $topP = document.getElementById('topP');
+const $animSpeed = document.getElementById('animSpeed');
+const $tempVal = document.getElementById('tempVal');
+const $topKVal = document.getElementById('topKVal');
+const $topPVal = document.getElementById('topPVal');
+const $speedVal = document.getElementById('speedVal');
+const $btnProcess = document.getElementById('btnProcess');
+const $btnAutoGen = document.getElementById('btnAutoGen');
+const $generatedText = document.getElementById('generatedText');
+const $progressFill = document.getElementById('progressFill');
+const $statusText = document.getElementById('statusText');
+const $tokenChips = document.getElementById('tokenChips');
+const $vocabInfo = document.getElementById('vocabInfo');
+const $embeddingRows = document.getElementById('embeddingRows');
+const $qkvVisual = document.getElementById('qkvVisual');
+const $attnHeadSelector = document.getElementById('attnHeadSelector');
+const $attnCanvas = document.getElementById('attnCanvas');
+const $attnTooltip = document.getElementById('attnTooltip');
+const $attnHeatmapContainer = document.getElementById('attnHeatmapContainer');
+const $logitsCanvas = document.getElementById('logitsCanvas');
+const $logitsChartContainer = document.getElementById('logitsChartContainer');
+const $bigToken = document.getElementById('bigToken');
+const $tokenProb = document.getElementById('tokenProb');
+const $layerStack = document.getElementById('layerStack');
+const $loopCounter = document.getElementById('loopCounter');
+const $infoOverlay = document.getElementById('infoOverlay');
+const $infoTitle = document.getElementById('infoTitle');
+const $infoBody = document.getElementById('infoBody');
+const $closeInfo = document.getElementById('closeInfo');
+
+// Stats
+const $statParams = document.getElementById('statParams');
+const $statLayers = document.getElementById('statLayers');
+const $statDim = document.getElementById('statDim');
+const $statHeads = document.getElementById('statHeads');
+const $statDHead = document.getElementById('statDHead');
+const $statVocab = document.getElementById('statVocab');
+
+// ============================================================
+// SLIDER BINDINGS
+// ============================================================
+$temperature.oninput = () => { state.temperature = parseFloat($temperature.value); $tempVal.textContent = state.temperature.toFixed(2); updateLogitsLive(); };
+$topK.oninput = () => { state.topK = parseInt($topK.value); $topKVal.textContent = state.topK; updateLogitsLive(); };
+$topP.oninput = () => { state.topP = parseFloat($topP.value); $topPVal.textContent = state.topP.toFixed(2); updateLogitsLive(); };
+$animSpeed.oninput = () => { state.animSpeed = parseFloat($animSpeed.value); $speedVal.textContent = state.animSpeed.toFixed(1) + 'x'; };
+
+$modelPreset.onchange = () => {
+  state.modelKey = $modelPreset.value;
+  state.model = MODEL_PRESETS[state.modelKey];
+  updateStats();
+  buildLayerStack();
+};
+
+function updateStats() {
+  const m = state.model;
+  $statParams.textContent = m.params;
+  $statLayers.textContent = m.layers;
+  $statDim.textContent = m.dim.toLocaleString();
+  $statHeads.textContent = m.heads;
+  $statDHead.textContent = Math.floor(m.dim / m.heads);
+  $statVocab.textContent = m.vocab.toLocaleString();
+  $vocabInfo.textContent = `${m.vocab.toLocaleString()} tokens in vocabulary`;
+}
+
+// ============================================================
+// INFO TOOLTIPS
+// ============================================================
+document.querySelectorAll('.info-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const key = btn.dataset.info;
+    const info = INFO_TEXTS[key];
+    if (info) {
+      $infoTitle.textContent = info.title;
+      $infoBody.textContent = info.body;
+      $infoOverlay.classList.add('visible');
+    }
+  });
+});
+
+$closeInfo.onclick = () => $infoOverlay.classList.remove('visible');
+$infoOverlay.onclick = (e) => { if (e.target === $infoOverlay) $infoOverlay.classList.remove('visible'); };
+
+// ============================================================
+// TRANSFORMER TABS
+// ============================================================
+document.querySelectorAll('.transformer-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.transformer-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.transformer-pane').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('pane-' + tab.dataset.pane).classList.add('active');
+  });
+});
+
+// ============================================================
+// LAYER STACK
+// ============================================================
+function buildLayerStack() {
+  const n = state.model.layers;
+  $layerStack.innerHTML = '';
+  // Show up to ~30 blocks visually; compress if more
+  const displayCount = Math.min(n, 30);
+  const step = n / displayCount;
+
+  for (let i = 0; i < displayCount; i++) {
+    const layerIdx = Math.round(i * step);
+    const block = document.createElement('div');
+    block.className = 'layer-block';
+
+    // Color gradient from purple (early) to orange (mid) to green (late)
+    const t = i / (displayCount - 1);
+    let bgColor;
+    if (t < 0.33) {
+      bgColor = `rgba(188, 19, 254, ${0.08 + t * 0.2})`;
+    } else if (t < 0.66) {
+      bgColor = `rgba(255, 94, 58, ${0.08 + (t - 0.33) * 0.2})`;
+    } else {
+      bgColor = `rgba(0, 255, 136, ${0.08 + (t - 0.66) * 0.2})`;
+    }
+    block.style.background = bgColor;
+
+    let role = '';
+    if (t < 0.3) role = 'Syntax';
+    else if (t < 0.7) role = 'Semantics';
+    else role = 'Task';
+
+    block.innerHTML = `<span class="layer-label-text">L${layerIdx}</span><span class="layer-role">${role}</span>`;
+    block.dataset.layer = i;
+    $layerStack.appendChild(block);
+  }
+}
+
+// ============================================================
+// RENDER FUNCTIONS
+// ============================================================
+function renderTokens(tokens, ids) {
+  $tokenChips.innerHTML = '';
+  tokens.forEach((tok, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'token-chip';
+    const cIdx = i % TOKEN_COLORS.length;
+    chip.style.background = TOKEN_COLORS[cIdx];
+    chip.style.border = `1px solid ${TOKEN_BORDER_COLORS[cIdx]}`;
+    chip.innerHTML = `<span class="tok-text">${escapeHtml(tok)}</span><span class="tok-id">${ids[i]}</span>`;
+    $tokenChips.appendChild(chip);
+  });
+}
+
+function showTokensAnimated(delay) {
+  const chips = $tokenChips.querySelectorAll('.token-chip');
+  chips.forEach((chip, i) => {
+    setTimeout(() => chip.classList.add('visible'), i * delay);
+  });
+  return chips.length * delay + 100;
+}
+
+function renderEmbeddings(tokens, embeddings, positional, combined) {
+  $embeddingRows.innerHTML = '';
+  tokens.forEach((tok, i) => {
+    // Token embedding row
+    const row1 = createEmbRow(tok, embeddings[i], 'purple');
+    // Positional encoding row
+    const row2 = createEmbRow(`pos${i}`, positional[i], 'cyan');
+    // Plus sign
+    const opRow = document.createElement('div');
+    opRow.style.cssText = 'text-align:center;font-size:10px;color:var(--accent-cyan);font-weight:700;margin:2px 0;opacity:0;transition:opacity 0.3s;';
+    opRow.textContent = '+';
+    opRow.className = 'emb-op-sign';
+    // Combined row
+    const row3 = createEmbRow(`= ${tok}`, combined[i], 'orange');
+
+    $embeddingRows.appendChild(row1);
+    $embeddingRows.appendChild(opRow);
+    $embeddingRows.appendChild(row2);
+    // Divider
+    const divider = document.createElement('div');
+    divider.style.cssText = 'height:1px;background:var(--glass-border);margin:6px 0;';
+    const row3Wrapper = document.createElement('div');
+    row3Wrapper.appendChild(row3);
+    $embeddingRows.appendChild(row3Wrapper);
+    $embeddingRows.appendChild(divider);
+  });
+}
+
+function createEmbRow(label, values, colorKey) {
+  const row = document.createElement('div');
+  row.className = 'embedding-row';
+
+  const lbl = document.createElement('div');
+  lbl.className = 'emb-label';
+  lbl.textContent = label;
+
+  const heatmap = document.createElement('div');
+  heatmap.className = 'emb-heatmap';
+
+  const colorMap = {
+    purple: (v) => `rgba(188, 19, 254, ${0.1 + Math.abs(v) * 0.8})`,
+    cyan: (v) => `rgba(0, 240, 255, ${0.1 + Math.abs(v) * 0.8})`,
+    orange: (v) => `rgba(255, 94, 58, ${0.1 + Math.abs(v) * 0.8})`,
+  };
+
+  values.forEach(v => {
+    const cell = document.createElement('div');
+    cell.className = 'emb-cell';
+    cell.style.background = colorMap[colorKey](v);
+    cell.title = v.toFixed(3);
+    heatmap.appendChild(cell);
+  });
+
+  row.appendChild(lbl);
+  row.appendChild(heatmap);
+  return row;
+}
+
+function showEmbeddingsAnimated(delay) {
+  const rows = $embeddingRows.querySelectorAll('.embedding-row');
+  const ops = $embeddingRows.querySelectorAll('.emb-op-sign');
+  let t = 0;
+  rows.forEach((row, i) => {
+    setTimeout(() => row.classList.add('visible'), t);
+    t += delay;
+  });
+  ops.forEach((op, i) => {
+    setTimeout(() => op.style.opacity = '1', delay * 2 + i * delay * 3);
+  });
+  return t + 200;
+}
+
+// ============================================================
+// ATTENTION HEATMAP (Canvas)
+// ============================================================
+function renderQKV(tokens, combined) {
+  $qkvVisual.innerHTML = '';
+  const labels = ['Q', 'K', 'V'];
+  const colors = ['rgba(0,240,255,', 'rgba(188,19,254,', 'rgba(255,94,58,'];
+
+  // Show Q, K, V for first few tokens
+  const maxShow = Math.min(tokens.length, 5);
+  for (let t = 0; t < maxShow; t++) {
+    const rng = seededRandom(state.tokenIds[t] * 997 + state.currentHead * 13);
+    const container = document.createElement('div');
+    container.style.cssText = 'display:flex;gap:4px;align-items:center;';
+    const tokLabel = document.createElement('span');
+    tokLabel.style.cssText = 'font-size:9px;color:var(--text-dim);min-width:40px;font-family:JetBrains Mono,monospace;';
+    tokLabel.textContent = tokens[t].slice(0, 6);
+    container.appendChild(tokLabel);
+
+    labels.forEach((lbl, li) => {
+      const l = document.createElement('span');
+      l.className = 'qkv-label';
+      l.style.color = colors[li] + '1)';
+      l.textContent = lbl;
+      container.appendChild(l);
+
+      const bar = document.createElement('div');
+      bar.className = 'qkv-bar';
+      for (let d = 0; d < 8; d++) {
+        const cell = document.createElement('div');
+        cell.className = 'qkv-cell';
+        const val = rng() * 0.8 + 0.1;
+        cell.style.background = colors[li] + val.toFixed(2) + ')';
+        bar.appendChild(cell);
+      }
+      container.appendChild(bar);
+    });
+    $qkvVisual.appendChild(container);
+  }
+}
+
+function renderAttnHeadSelector() {
+  $attnHeadSelector.innerHTML = '';
+  const numDisplay = Math.min(state.model.heads, 8);
+  for (let h = 0; h < numDisplay; h++) {
+    const btn = document.createElement('div');
+    btn.className = 'head-btn' + (h === state.currentHead ? ' active' : '');
+    btn.textContent = `H${h}`;
+    btn.onclick = () => {
+      state.currentHead = h;
+      document.querySelectorAll('.head-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderAttnHeatmap();
+      renderQKV(state.tokens, state.combined);
+    };
+    $attnHeadSelector.appendChild(btn);
+  }
+}
+
+function renderAttnHeatmap() {
+  const canvas = $attnCanvas;
+  const container = $attnHeatmapContainer;
+  const rect = container.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = rect.height + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  if (!state.attentionWeights.length || !state.tokens.length) return;
+
+  const weights = state.attentionWeights[state.currentHead];
+  if (!weights) return;
+
+  const n = state.tokens.length;
+  const padding = { top: 40, left: 55, right: 10, bottom: 10 };
+  const cellW = Math.min(30, (rect.width - padding.left - padding.right) / n);
+  const cellH = Math.min(30, (rect.height - padding.top - padding.bottom) / n);
+
+  // Draw column headers
+  ctx.font = '9px JetBrains Mono';
+  ctx.fillStyle = '#8A8F9E';
+  ctx.textAlign = 'center';
+  for (let j = 0; j < n; j++) {
+    ctx.save();
+    ctx.translate(padding.left + j * cellW + cellW / 2, padding.top - 5);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillText(state.tokens[j].slice(0, 6), 0, 0);
+    ctx.restore();
+  }
+
+  // Draw row headers
+  ctx.textAlign = 'right';
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = '#8A8F9E';
+    ctx.fillText(state.tokens[i].slice(0, 6), padding.left - 5, padding.top + i * cellH + cellH / 2 + 3);
+  }
+
+  // Draw heatmap cells
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const w = weights[i][j];
+      const x = padding.left + j * cellW;
+      const y = padding.top + i * cellH;
+
+      if (j > i) {
+        // Masked cell
+        ctx.fillStyle = 'rgba(255,255,255,0.02)';
+        ctx.fillRect(x, y, cellW - 1, cellH - 1);
+        // Draw X for masked
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + 2);
+        ctx.lineTo(x + cellW - 3, y + cellH - 3);
+        ctx.moveTo(x + cellW - 3, y + 2);
+        ctx.lineTo(x + 2, y + cellH - 3);
+        ctx.stroke();
+      } else {
+        // Color by attention weight
+        const intensity = Math.min(1, w);
+        const r = Math.round(0 + intensity * 0);
+        const g = Math.round(20 + intensity * 220);
+        const b = Math.round(40 + intensity * 215);
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.15 + intensity * 0.85})`;
+        ctx.fillRect(x, y, cellW - 1, cellH - 1);
+
+        // Show value text if cells are large enough
+        if (cellW > 22) {
+          ctx.fillStyle = intensity > 0.5 ? '#000' : '#fff';
+          ctx.font = '8px JetBrains Mono';
+          ctx.textAlign = 'center';
+          ctx.fillText(w.toFixed(2), x + cellW / 2, y + cellH / 2 + 3);
+        }
+      }
+    }
+  }
+
+  // Store cell positions for hover
+  canvas._cellData = { padding, cellW, cellH, n, weights };
+}
+
+// Attention heatmap hover
+$attnCanvas.addEventListener('mousemove', (e) => {
+  const data = $attnCanvas._cellData;
+  if (!data) return;
+
+  const rect = $attnCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const col = Math.floor((mx - data.padding.left) / data.cellW);
+  const row = Math.floor((my - data.padding.top) / data.cellH);
+
+  if (row >= 0 && row < data.n && col >= 0 && col < data.n) {
+    const w = data.weights[row][col];
+    const from = state.tokens[row];
+    const to = state.tokens[col];
+    if (col > row) {
+      $attnTooltip.innerHTML = `<span style="color:var(--accent-orange)">MASKED</span> (future token)`;
+    } else {
+      $attnTooltip.innerHTML = `"${escapeHtml(from)}" &rarr; "${escapeHtml(to)}": <span style="color:var(--accent-cyan)">${w.toFixed(4)}</span>`;
+    }
+    $attnTooltip.style.display = 'block';
+    $attnTooltip.style.left = Math.min(mx + 10, rect.width - 200) + 'px';
+    $attnTooltip.style.top = (my - 30) + 'px';
+  } else {
+    $attnTooltip.style.display = 'none';
+  }
+});
+
+$attnCanvas.addEventListener('mouseleave', () => {
+  $attnTooltip.style.display = 'none';
+});
+
+// ============================================================
+// LOGITS CHART (Canvas) - live update on temperature/topK/topP
+// ============================================================
+// Cache canvas dimensions to avoid layout thrashing on slider drag
+let logitsCanvasW = 0;
+let logitsCanvasH = 0;
+let logitsRafId = null;
+
+function sizeLogitsCanvas() {
+  const rect = $logitsChartContainer.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  logitsCanvasW = rect.width;
+  logitsCanvasH = rect.height;
+  $logitsCanvas.width = rect.width * dpr;
+  $logitsCanvas.height = rect.height * dpr;
+  $logitsCanvas.style.width = rect.width + 'px';
+  $logitsCanvas.style.height = rect.height + 'px';
+}
+
+function renderLogitsChart() {
+  const canvas = $logitsCanvas;
+  const dpr = window.devicePixelRatio || 1;
+
+  // Only resize canvas if dimensions not yet cached or on explicit resize
+  if (logitsCanvasW === 0 || logitsCanvasH === 0) {
+    sizeLogitsCanvas();
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, logitsCanvasW, logitsCanvasH);
+
+  const rect = { width: logitsCanvasW, height: logitsCanvasH };
+
+  if (!state.logits.length) return;
+
+  // Apply temperature, softmax, top-k, top-p
+  const probs = applySoftmax(state.logits, state.temperature);
+  state.probabilities = probs;
+
+  // Get top 20 tokens by probability
+  const indexed = probs.map((p, i) => ({ prob: p, idx: i, token: VOCAB[i] || `unk_${i}` }));
+  indexed.sort((a, b) => b.prob - a.prob);
+  const top20 = indexed.slice(0, 20);
+
+  // Apply top-K and top-P to find cutoff
+  const filtered = applyTopKTopP(probs, state.topK, state.topP);
+  const filteredIndices = new Set(filtered.map(f => f.idx));
+
+  state.topTokens = top20;
+
+  const padding = { top: 10, left: 8, right: 8, bottom: 40 };
+  const chartW = rect.width - padding.left - padding.right;
+  const chartH = rect.height - padding.top - padding.bottom;
+  const barW = chartW / top20.length;
+  const maxProb = top20[0].prob;
+
+  // Draw bars
+  top20.forEach((item, i) => {
+    const x = padding.left + i * barW;
+    const barH = (item.prob / maxProb) * chartH;
+    const y = padding.top + chartH - barH;
+
+    const inFiltered = filteredIndices.has(item.idx);
+
+    // Bar gradient
+    const grad = ctx.createLinearGradient(x, y, x, y + barH);
+    if (inFiltered) {
+      grad.addColorStop(0, 'rgba(0, 240, 255, 0.9)');
+      grad.addColorStop(1, 'rgba(188, 19, 254, 0.6)');
+    } else {
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.05)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(x + 2, y, barW - 4, barH);
+
+    // Probability label on top
+    if (barW > 12) {
+      ctx.fillStyle = inFiltered ? '#00F0FF' : '#555A6E';
+      ctx.font = '7px JetBrains Mono';
+      ctx.textAlign = 'center';
+      ctx.fillText((item.prob * 100).toFixed(1) + '%', x + barW / 2, y - 2);
+    }
+
+    // Token label at bottom
+    ctx.save();
+    ctx.translate(x + barW / 2, padding.top + chartH + 5);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = inFiltered ? '#FFFFFF' : '#555A6E';
+    ctx.font = '8px JetBrains Mono';
+    ctx.textAlign = 'left';
+    ctx.fillText(item.token.slice(0, 8), 0, 0);
+    ctx.restore();
+  });
+
+  // Draw top-K line
+  if (state.topK < 20) {
+    const lineX = padding.left + state.topK * barW;
+    ctx.strokeStyle = 'rgba(255, 94, 58, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(lineX, padding.top);
+    ctx.lineTo(lineX, padding.top + chartH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'var(--accent-orange)';
+    ctx.font = '8px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('Top-K', lineX, padding.top + chartH + 12);
+  }
+
+  // Draw top-P cumulative line
+  let cumP = 0;
+  let topPCutoff = -1;
+  for (let i = 0; i < top20.length; i++) {
+    cumP += top20[i].prob;
+    if (cumP >= state.topP && topPCutoff < 0) {
+      topPCutoff = i + 1;
+    }
+  }
+  if (topPCutoff > 0 && topPCutoff < 20) {
+    const lineX = padding.left + topPCutoff * barW;
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(lineX, padding.top);
+    ctx.lineTo(lineX, padding.top + chartH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#00FF88';
+    ctx.font = '8px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('Top-P', lineX, padding.top + chartH + 22);
+  }
+}
+
+function updateLogitsLive() {
+  if (state.logits.length > 0) {
+    // Debounce with requestAnimationFrame to avoid layout thrashing
+    if (logitsRafId) cancelAnimationFrame(logitsRafId);
+    logitsRafId = requestAnimationFrame(() => {
+      logitsRafId = null;
+      renderLogitsChart();
+      // Re-sample token with new temperature/topK/topP and update display
+      const probs = applySoftmax(state.logits, state.temperature);
+      const filtered = applyTopKTopP(probs, state.topK, state.topP);
+      const sampled = sampleToken(filtered);
+      state.sampledIdx = sampled.idx;
+      const sampledToken = VOCAB[sampled.idx] || `token_${sampled.idx}`;
+      $bigToken.textContent = sampledToken;
+      $tokenProb.textContent = `p = ${(sampled.prob * 100).toFixed(2)}% | logit = ${state.logits[sampled.idx]?.toFixed(2) || '?'}`;
+    });
+  }
+}
+
+// ============================================================
+// ANIMATION PIPELINE
+// ============================================================
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms / state.animSpeed));
+}
+
+function setProgress(pct) {
+  $progressFill.style.width = pct + '%';
+}
+
+function setStatus(text) {
+  $statusText.textContent = text;
+}
+
+function setStageActive(id) {
+  document.querySelectorAll('.stage').forEach(s => s.classList.remove('active'));
+  document.getElementById(id)?.classList.add('active');
+}
+
+function setStageComplete(id) {
+  document.getElementById(id)?.classList.add('complete');
+  document.getElementById(id)?.classList.remove('active');
+}
+
+function setArrowActive(id) {
+  document.querySelectorAll('.flow-arrow').forEach(a => a.classList.remove('active'));
+  document.getElementById(id)?.classList.add('active');
+}
+
+async function animateLayerProcessing() {
+  const blocks = $layerStack.querySelectorAll('.layer-block');
+  const displayCount = blocks.length;
+  // Animate through layers quickly
+  const perLayer = Math.max(30, 200 / displayCount);
+
+  for (let i = 0; i < displayCount; i++) {
+    blocks.forEach(b => b.classList.remove('active-layer'));
+    blocks[i].classList.add('active-layer');
+    if (i > 0) blocks[i - 1].classList.add('processed');
+    state.activeLayer = i;
+    await delay(perLayer);
+  }
+  blocks[displayCount - 1].classList.add('processed');
+  blocks[displayCount - 1].classList.remove('active-layer');
+}
+
+async function runPipeline() {
+  if (state.isProcessing) return;
+  state.isProcessing = true;
+  $btnProcess.disabled = true;
+
+  const text = $inputText.value.trim();
+  if (!text) { state.isProcessing = false; $btnProcess.disabled = false; return; }
+
+  // Reset visuals
+  document.querySelectorAll('.stage').forEach(s => s.classList.remove('active', 'complete'));
+  document.querySelectorAll('.flow-arrow').forEach(a => a.classList.remove('active'));
+  $layerStack.querySelectorAll('.layer-block').forEach(b => { b.classList.remove('active-layer', 'processed'); });
+
+  // ---- Stage 1: Tokenization ----
+  setProgress(5);
+  setStatus('Tokenizing...');
+  setStageActive('stage-tokenization');
+
+  const { tokens, ids } = tokenize(text);
+  state.tokens = tokens;
+  state.tokenIds = ids;
+  renderTokens(tokens, ids);
+  const tokTime = showTokensAnimated(80 / state.animSpeed);
+  await delay(tokTime + 200);
+
+  setStageComplete('stage-tokenization');
+  setArrowActive('arrow1');
+  setProgress(20);
+
+  // ---- Stage 2: Embeddings ----
+  setStatus('Computing embeddings...');
+  setStageActive('stage-embedding');
+
+  state.embeddings = ids.map(id => generateEmbedding(id));
+  state.positionalEnc = tokens.map((_, i) => generatePositionalEncoding(i));
+  state.combined = state.embeddings.map((emb, i) => addVectors(emb, state.positionalEnc[i]));
+
+  renderEmbeddings(tokens, state.embeddings, state.positionalEnc, state.combined);
+  const embTime = showEmbeddingsAnimated(60 / state.animSpeed);
+  await delay(embTime + 200);
+
+  setStageComplete('stage-embedding');
+  setArrowActive('arrow2');
+  setProgress(40);
+
+  // ---- Stage 3: Transformer Block ----
+  setStatus('Self-attention + FFN...');
+  setStageActive('stage-transformer');
+
+  state.currentHead = 0;
+  state.attentionWeights = computeAttention(state.combined, state.model.heads);
+  renderAttnHeadSelector();
+  renderQKV(tokens, state.combined);
+  await delay(300);
+  renderAttnHeatmap();
+  await delay(500);
+
+  setStageComplete('stage-transformer');
+  setArrowActive('arrow3');
+  setProgress(60);
+
+  // ---- Stage 4: Layer Stack ----
+  setStatus('Processing layers...');
+  setStageActive('stage-layers');
+  await animateLayerProcessing();
+
+  setStageComplete('stage-layers');
+  setArrowActive('arrow4');
+  setProgress(80);
+
+  // ---- Stage 5: Output Generation ----
+  setStatus('Generating output...');
+  setStageActive('stage-output');
+
+  state.logits = computeLogits(state.combined);
+  await delay(200);
+  sizeLogitsCanvas();
+  renderLogitsChart();
+  await delay(300);
+
+  // Sample a token
+  const probs = applySoftmax(state.logits, state.temperature);
+  const filtered = applyTopKTopP(probs, state.topK, state.topP);
+  const sampled = sampleToken(filtered);
+  state.sampledIdx = sampled.idx;
+
+  const sampledToken = VOCAB[sampled.idx] || `token_${sampled.idx}`;
+  $bigToken.textContent = sampledToken;
+  $bigToken.style.animation = 'none';
+  $bigToken.offsetHeight; // force reflow
+  $bigToken.style.animation = '';
+  $tokenProb.textContent = `p = ${(sampled.prob * 100).toFixed(2)}% | logit = ${state.logits[sampled.idx]?.toFixed(2) || '?'}`;
+
+  setStageComplete('stage-output');
+  setArrowActive('arrow5');
+  setProgress(95);
+
+  // ---- Stage 6: Loop ----
+  setStatus('Token generated');
+  setStageActive('stage-loop');
+
+  state.generatedTokens.push(sampledToken);
+  state.stepCount++;
+  $loopCounter.textContent = state.stepCount;
+  updateGeneratedText(text);
+
+  await delay(200);
+  setStageComplete('stage-loop');
+  setProgress(100);
+  setStatus('Complete');
+
+  state.isProcessing = false;
+  $btnProcess.disabled = false;
+}
+
+function updateGeneratedText(originalPrompt) {
+  if (!state.promptText) state.promptText = originalPrompt;
+  const promptSpan = $generatedText.querySelector('.prompt-part');
+  const genSpan = $generatedText.querySelector('.gen-part');
+  promptSpan.textContent = state.promptText + ' ';
+  genSpan.textContent = state.generatedTokens.join(' ');
+  $generatedText.scrollTop = $generatedText.scrollHeight;
+}
+
+// ============================================================
+// AUTO-GENERATE (loop)
+// ============================================================
+let autoGenInterval = null;
+
+$btnAutoGen.onclick = () => {
+  state.isAutoGen = !state.isAutoGen;
+  $btnAutoGen.classList.toggle('active', state.isAutoGen);
+  $btnAutoGen.textContent = state.isAutoGen ? 'Stop' : 'Auto-Gen';
+
+  if (state.isAutoGen) {
+    runAutoGenLoop();
+  }
+};
+
+async function runAutoGenLoop() {
+  while (state.isAutoGen) {
+    // Append last generated token to input for next pass
+    if (state.generatedTokens.length > 0) {
+      const currentInput = $inputText.value.trim();
+      const lastGen = state.generatedTokens[state.generatedTokens.length - 1];
+      $inputText.value = currentInput + ' ' + lastGen;
+    }
+    await runPipeline();
+    await delay(300);
+  }
+}
+
+// ============================================================
+// PROCESS BUTTON
+// ============================================================
+$btnProcess.onclick = () => {
+  // Reset generated tokens for a fresh run
+  state.generatedTokens = [];
+  state.stepCount = 0;
+  state.promptText = '';
+  $loopCounter.textContent = '0';
+  runPipeline();
+};
+
+// ============================================================
+// RESIZE HANDLING
+// ============================================================
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    // Reset cached canvas dimensions so they get recalculated
+    logitsCanvasW = 0;
+    logitsCanvasH = 0;
+    if (state.attentionWeights.length) renderAttnHeatmap();
+    if (state.logits.length) {
+      sizeLogitsCanvas();
+      renderLogitsChart();
+    }
+  }, 200);
+});
+
+// ============================================================
+// UTILITIES
+// ============================================================
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ============================================================
+// INIT
+// ============================================================
+updateStats();
+buildLayerStack();
+</script>
+</body>
+</html>
